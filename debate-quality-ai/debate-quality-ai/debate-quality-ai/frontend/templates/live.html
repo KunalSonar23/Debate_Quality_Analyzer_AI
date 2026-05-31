@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Live Indian Parliament Debates – Debate Quality Scorer</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <header class="top-nav">
+        <div>
+            <h1>DEBATE QUALITY SCORER</h1>
+            <p class="subtitle">AI-POWERED ANALYSIS</p>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <a href="/" class="btn-secondary">← Back to Analyzer</a>
+            <a href="/" class="btn-new">✎ Live\New Debate</a>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- ── Permanent History Archive ── -->
+        <p class="metric-label">▤ DEBATE HISTORY ARCHIVE</p>
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">
+            Full history of your previously analyzed debates.
+        </p>
+        
+        {% if history %}
+            {% for item in history %}
+            <div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px; padding: 12px 20px;">
+                <a href="/view/{{ item.id }}" style="text-decoration:none; color:inherit; flex:1; display:flex; flex-direction:column;">
+                    <h4 style="margin:0; font-size:15px;">{{ item.topic }}</h4>
+                    <p style="margin:4px 0 0 0; font-size:12px; color:var(--text-muted);">{{ item.date }} | Score: {{ item.score }}/100</p>
+                </a>
+                <form method="POST" action="/delete/{{ item.id }}" style="margin:0">
+                    <button type="submit" class="delete-icon"
+                            style="background:none; border:none; cursor:pointer; padding:10px; font-size: 16px;"
+                            onclick="return confirm('Delete this debate record?')">
+                        🗑
+                    </button>
+                </form>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="card" style="padding:20px; color:var(--text-muted); font-size:14px; margin-bottom: 30px;">
+                No saved debates found.
+            </div>
+        {% endif %}
+
+        <div style="margin-top: 50px;"></div>
+
+        <!-- ── Live News Suggestions ── -->
+        <p class="metric-label">⚡ LIVE INDIAN PARLIAMENT DEBATES (SAMPLES)</p>
+        <hr style="border:none; border-top:1px solid var(--card-border); margin-bottom:25px;">
+
+        {% if speeches %}
+            {% for s in speeches %}
+            <div class="card" style="margin-bottom: 18px;">
+                <h3 style="margin:0 0 8px 0; font-size:16px; font-weight:700; color:var(--text-main);">{{ s.topic }}</h3>
+                <p style="margin:0 0 8px 0; font-size:13px; color:var(--text-muted);"><strong>Source:</strong> {{ s.speaker }}</p>
+                <p style="margin:0 0 14px 0; font-size:14px; color:#4b5563; line-height:1.6;">{{ s.speech }}</p>
+                <form action="/" method="POST" style="margin:0;">
+                    <input type="hidden" name="speech" value="{{ s.speech }}">
+                    <button type="submit" class="btn-primary">Analyze This Speech</button>
+                </form>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="card" style="padding:20px; color:var(--text-muted);">
+                Unable to fetch live news samples at the moment.
+            </div>
+        {% endif %}
+    </div>
+
+</body>
+</html>

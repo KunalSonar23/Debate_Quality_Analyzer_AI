@@ -1,0 +1,9 @@
+flask
+textblob
+pandas
+plotly
+scikit-learn
+python-dotenv
+openai
+flask-sqlalchemy
+psycopg2-binary

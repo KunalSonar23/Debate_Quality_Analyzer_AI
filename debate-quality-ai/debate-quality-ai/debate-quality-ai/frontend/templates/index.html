@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debate Quality Scorer</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        /* ── AI badge ── */
+        .ai-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: linear-gradient(135deg, #1e40af 0%, #7c3aed 100%);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            padding: 3px 10px;
+            border-radius: 20px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+        .ai-badge svg { width:12px; height:12px; fill:#fff; }
+
+        /* ── Detected-counts row ── */
+        .detected-counts {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 16px;
+        }
+        .count-pill {
+            flex: 1;
+            min-width: 120px;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 12px 16px;
+            text-align: center;
+        }
+        .count-pill .pill-label {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+        .count-pill .pill-value {
+            font-size: 26px;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .count-pill.interruptions .pill-value { color: #f59e0b; }
+        .count-pill.fallacies    .pill-value { color: #ef4444; }
+        .count-pill.citations    .pill-value { color: #10b981; }
+
+        /* ── Issue flags ── */
+        .flags-card { border-left: 4px solid #ef4444; }
+        .flags-list { list-style: none; padding: 0; margin: 8px 0 0; }
+        .flag-item {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+            border-radius: 6px;
+            padding: 8px 14px;
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .flag-item::before { content: "⚠"; }
+
+        /* ── Analysis / Recommendation ── */
+        .analysis-text {
+            line-height: 1.75;
+            color: #334155;
+            font-size: 14px;
+        }
+        .rec-text {
+            line-height: 1.75;
+            color: #1e293b;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        /* ── Spinner for AI processing ── */
+        .ai-loading {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            color: #7c3aed;
+            font-size: 14px;
+            font-weight: 500;
+            margin-top: 12px;
+        }
+        .ai-loading.visible { display: flex; }
+        .spinner {
+            width: 20px; height: 20px;
+            border: 3px solid #e2e8f0;
+            border-top-color: #7c3aed;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Export Buttons ── */
+        .export-actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .btn-export {
+            flex: 1;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+        .btn-export-text {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            color: #475569;
+        }
+        .btn-export-text:hover { background: #f8fafc; border-color: #cbd5e1; }
+        .btn-export-pdf {
+            background: #1e293b;
+            border: 1px solid #1e293b;
+            color: #fff;
+        }
+        .btn-export-pdf:hover { background: #0f172a; }
+
+        .print-visible { display: none; }
+
+        /* ── Print Styles ── */
+        @media print {
+            .top-nav, .input-card, .btn-new, .btn-secondary, .history-section, .export-actions, .ai-badge, .delete-icon {
+                display: none !important;
+            }
+            body { background: #fff; padding: 0; }
+            .container { max-width: 100%; width: 100%; margin: 0; padding: 0; }
+            .card { box-shadow: none !important; border: 1px solid #eee !important; page-break-inside: avoid; }
+            .metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+            .card-overall { grid-column: span 2; }
+            .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+            h1 { font-size: 20px; margin-bottom: 20px; display: block !important; text-align: center; }
+            .score-large { font-size: 48px; }
+            .score-medium { font-size: 24px; }
+            .print-visible { display: block !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="top-nav">
+        <div>
+            <h1>DEBATE QUALITY SCORER</h1>
+            <p class="subtitle">
+                AI-POWERED ANALYSIS
+                {% if ai_powered %}
+                <span class="ai-badge">
+                    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2zm1 14.93V17a1 1 0 0 1-2 0v-.07A8.001 8.001 0 0 1 4.07 11H4a1 1 0 0 1 0-2h.07A8.001 8.001 0 0 1 11 4.07V4a1 1 0 0 1 2 0v.07A8.001 8.001 0 0 1 19.93 11H20a1 1 0 0 1 0 2h-.07A8.001 8.001 0 0 1 13 16.93z"/></svg>
+                    GPT-4o ACTIVE
+                </span>
+                {% endif %}
+            </p>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <a href="/live" class="btn-secondary">⚡ Stored Debates</a>
+            <a href="/"    class="btn-new">✎ Live\New Debate</a>
+        </div>
+    </header>
+
+    <div class="container">
+        {% if not show_results %}
+        <div class="card input-card">
+            <h2 class="section-title">ENTER DEBATE TRANSCRIPT</h2>
+            <form method="POST" id="debate-form" onsubmit="showLoading()">
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">DEBATE TOPIC</label>
+                        <input type="text" name="topic" placeholder="e.g. Climate Change Policy" class="form-input">
+                    </div>
+                    <div class="form-group form-group-sm">
+                        <label class="form-label">SPEAKERS</label>
+                        <input type="number" name="speakers" min="1" max="10" value="2" class="form-input">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">INTERRUPTIONS <span style="font-size:11px;color:#94a3b8;">(leave 0 — AI will detect)</span></label>
+                        <input type="number" name="interruptions" min="0" value="0" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">LOGICAL FALLACIES <span style="font-size:11px;color:#94a3b8;">(leave 0 — AI will detect)</span></label>
+                        <input type="number" name="fallacies" min="0" value="0" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">EVIDENCE CITATIONS <span style="font-size:11px;color:#94a3b8;">(leave 0 — AI will detect)</span></label>
+                        <input type="number" name="citations" min="0" value="0" class="form-input">
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:15px;">
+                    <label class="form-label">LIVE SPEECH INPUT</label>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <button type="button" id="mic-btn" onclick="toggleMic()" class="btn-mic">
+                            🎤 Start Recording
+                        </button>
+                        <span id="mic-status" class="input-hint"></span>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:15px;">
+                    <label class="form-label">OR UPLOAD AUDIO / VIDEO FILE (.mp3, .wav, .mp4, .webm, .m4a)</label>
+                    <input type="file" id="media-file" accept=".mp3,.wav,.mp4,.webm,.m4a"
+                           class="form-input" onchange="transcribeFile(this)">
+                    <p id="transcribe-status" class="input-hint"></p>
+                </div>
+
+                <label class="form-label">DEBATE TRANSCRIPT</label>
+                <textarea name="speech" rows="12"
+                          placeholder="Paste transcript here, or use mic / file upload above to auto-fill..."
+                          required></textarea>
+
+                <button type="submit" class="btn-primary">
+                    {% if ai_powered %}🤖 Analyse with GPT-4o{% else %}Generate Analysis{% endif %}
+                </button>
+
+                <div class="ai-loading" id="ai-loading">
+                    <div class="spinner"></div>
+                    {% if ai_powered %}GPT-4o is analysing the debate…{% else %}Analysing…{% endif %}
+                </div>
+            </form>
+        </div>
+
+        {% else %}
+
+        <!-- ── Score cards ── -->
+        <div class="metrics-grid">
+            <div class="card card-overall">
+                <p class="metric-label">OVERALL QUALITY</p>
+                <div class="score-large {% if metrics.quality >= 70 %}high-quality{% endif %}">{{ metrics.quality }}</div>
+                <p class="quality-label">{% if metrics.quality >= 70 %}HIGH QUALITY{% else %}NEEDS IMPROVEMENT{% endif %}</p>
+                <hr>
+                <p class="topic-label">Topic</p>
+                <p class="topic-value">{{ topic if topic else "General Debate" }}</p>
+                <hr>
+                <p class="topic-label">Speakers</p>
+                <p class="topic-value">{{ metrics.speakers_detected if metrics.speakers_detected is defined else speakers }}</p>
+            </div>
+
+            <div class="card">
+                <p class="metric-label">ARGUMENT CLARITY</p>
+                <div class="score-medium">{{ metrics.argument_clarity }}</div>
+            </div>
+            <div class="card">
+                <p class="metric-label">EVIDENCE USAGE</p>
+                <div class="score-medium">{{ metrics.evidence_usage }}</div>
+            </div>
+            <div class="card">
+                <p class="metric-label">LOGICAL CONSISTENCY</p>
+                <div class="score-medium">{{ metrics.logical_consistency }}</div>
+            </div>
+            <div class="card">
+                <p class="metric-label">CIVILITY SCORE</p>
+                <div class="score-medium">{{ metrics.civility }}</div>
+            </div>
+            <div class="card">
+                <p class="metric-label">TOPIC RELEVANCE</p>
+                <div class="score-medium">{{ metrics.topic_relevance }}</div>
+            </div>
+        </div>
+
+        <!-- ── AI Detected Counts ── -->
+        <div class="card text-card" style="margin-bottom:18px;">
+            <p class="metric-label">
+                🔍 AI-DETECTED COUNTS
+                {% if ai_powered %}<span class="ai-badge">GPT-4o</span>{% endif %}
+            </p>
+            <div class="detected-counts">
+                <div class="count-pill speakers">
+                    <div class="pill-label">SPEAKERS DETECTED</div>
+                    <div class="pill-value">{{ metrics.speakers_detected if metrics.speakers_detected is defined else speakers }}</div>
+                </div>
+                <div class="count-pill interruptions">
+                    <div class="pill-label">SPEAKER INTERRUPTIONS</div>
+                    <div class="pill-value">{{ metrics.interruptions_detected if metrics.interruptions_detected is defined else 0 }}</div>
+                </div>
+                <div class="count-pill fallacies">
+                    <div class="pill-label">LOGICAL FALLACIES</div>
+                    <div class="pill-value">{{ metrics.fallacies_detected if metrics.fallacies_detected is defined else 0 }}</div>
+                </div>
+                <div class="count-pill citations">
+                    <div class="pill-label">EVIDENCE CITATIONS</div>
+                    <div class="pill-value">{{ metrics.citations_detected if metrics.citations_detected is defined else 0 }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Charts ── -->
+        <div class="charts-grid">
+            <div class="card chart-card">
+                <p class="metric-label">QUALITY RADAR</p>
+                <div class="chart-container">{{ radar_html|safe }}</div>
+            </div>
+            <div class="card chart-card">
+                <p class="metric-label">METRIC COMPARISON</p>
+                <div class="chart-container">{{ bar_html|safe }}</div>
+            </div>
+        </div>
+
+        <!-- ── Issue Flags ── -->
+        {% if metrics.flags %}
+        <div class="card text-card flags-card">
+            <p class="metric-label">
+                ⚠ ISSUE FLAGS
+                {% if ai_powered %}<span class="ai-badge">GPT-4o</span>{% endif %}
+            </p>
+            <ul class="flags-list">
+                {% for flag in metrics.flags %}
+                <li class="flag-item">{{ flag }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <!-- ── Detailed Analysis ── -->
+        <div class="card text-card">
+            <p class="metric-label">
+                DETAILED ANALYSIS
+                {% if ai_powered %}<span class="ai-badge">GPT-4o</span>{% endif %}
+            </p>
+            <p class="analysis-text">{{ analysis_text }}</p>
+        </div>
+
+        <!-- ── Recommendation ── -->
+        <div class="card text-card">
+            <p class="metric-label">
+                ⓘ RECOMMENDATION
+                {% if ai_powered %}<span class="ai-badge">GPT-4o</span>{% endif %}
+            </p>
+            <p class="rec-text">{{ recommendation }}</p>
+        </div>
+
+        <!-- ── Report Export ── -->
+        <!-- Data island: inject all report values as JSON for clean JS access -->
+        <script id="report-data" type="application/json">
+        {
+            "topic": {{ (topic if topic else 'General Debate')|tojson }},
+            "quality": {{ metrics.quality|tojson }},
+            "speakers": {{ (metrics.speakers_detected if metrics.speakers_detected is defined else speakers)|tojson }},
+            "clarity": {{ metrics.argument_clarity|tojson }},
+            "evidence": {{ metrics.evidence_usage|tojson }},
+            "logic": {{ metrics.logical_consistency|tojson }},
+            "civility": {{ metrics.civility|tojson }},
+            "relevance": {{ metrics.topic_relevance|tojson }},
+            "interruptions": {{ metrics.interruptions_detected|tojson }},
+            "fallacies": {{ metrics.fallacies_detected|tojson }},
+            "citations": {{ metrics.citations_detected|tojson }},
+            "flags": {{ metrics.flags|tojson }},
+            "analysis": {{ analysis_text|tojson }},
+            "recommendation": {{ recommendation|tojson }},
+            "ai_powered": {{ ai_powered|tojson }},
+        }
+        </script>
+
+        <!-- ── Printable Methodology ── -->
+        <div class="card text-card print-visible" style="margin-top:20px;">
+            <p class="metric-label">📊 METRIC CALCULATION METHODOLOGY</p>
+            <div class="analysis-text">
+                <p style="margin-bottom:12px;">The scores in this report are derived from AI analysis of linguistic patterns within the transcript:</p>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:15px; font-size:12px;">
+                    <div>
+                        <strong>Argument Clarity (30%):</strong><br>
+                        Evaluates sentence structure and logical signposting.
+                    </div>
+                    <div>
+                        <strong>Evidence Usage (25%):</strong><br>
+                        Counts factual citations and numerical data points.
+                    </div>
+                    <div>
+                        <strong>Logical Consistency (20%):</strong><br>
+                        Detects fallacies and verifies reasoning chains.
+                    </div>
+                    <div>
+                        <strong>Topic Relevance (15%):</strong><br>
+                        Measures semantic overlap with the session topic.
+                    </div>
+                    <div style="grid-column: span 2;">
+                        <strong>Civility Score (10%):</strong><br>
+                        Analyzes tone for inflammatory language and speaker interruptions.
+                    </div>
+                </div>
+                <hr style="margin:15px 0;">
+                <p style="text-align:center; font-size:13px;">
+                    <strong>Weighted Formula:</strong><br>
+                    (Clarity × 0.30) + (Evidence × 0.25) + (Logic × 0.20) + (Relevance × 0.15) + (Civility × 0.10)
+                </p>
+            </div>
+        </div>
+
+        <div class="export-actions">
+            <button onclick="downloadAnalysis()" class="btn-export btn-export-text">
+                📥 Download Text Report
+            </button>
+            <button onclick="window.print()" class="btn-export btn-export-pdf">
+                📄 Save as PDF
+            </button>
+        </div>
+
+        {% endif %}
+    </div>
+
+    <!-- ── Debate History ── -->
+    <div class="container">
+        <div class="history-section">
+            <p class="metric-label">▤ RECENT HISTORY</p>
+            {% if history %}
+                {% for item in history %}
+                <div class="card history-card" style="display:flex; justify-content:space-between; align-items:center;">
+                    <a href="/view/{{ item.id }}" style="text-decoration:none; color:inherit; flex:1; display:flex; flex-direction:column; padding:10px 0;">
+                        <h4>{{ item.topic }}</h4>
+                        <p>{{ item.date }} | Score: {{ item.score }}</p>
+                    </a>
+                    <form method="POST" action="/delete/{{ item.id }}" style="margin:0">
+                        <button type="submit" class="delete-icon"
+                                style="background:none; border:none; cursor:pointer; padding:10px;"
+                                onclick="return confirm('Delete this debate record?')">
+                            🗑
+                        </button>
+                    </form>
+                </div>
+                {% endfor %}
+                <div style="text-align: center; margin-top: 15px;">
+                    <a href="/live" class="btn-secondary" style="font-size: 13px; padding: 8px 20px;">
+                        📂 View All Stored Debates
+                    </a>
+                </div>
+            {% else %}
+                <div class="card" style="padding:20px 25px; color:var(--text-muted); font-size:14px;">
+                    No debate history yet. Submit a transcript to get started.
+                </div>
+            {% endif %}
+        </div>
+
+
+    </div>
+
+    <script>
+    function showLoading() {
+        document.getElementById('ai-loading').classList.add('visible');
+        document.querySelector('.btn-primary').disabled = true;
+    }
+
+    document.addEventListener("DOMContentLoaded", function() {
+        document.querySelectorAll('.score-large, .score-medium').forEach(el => {
+            const v = parseFloat(el.textContent);
+            if (!isNaN(v)) {
+                if (v <= 30)       el.style.color = "#ff4d4d";
+                else if (v <= 60)  el.style.color = "#ffcc00";
+                else               el.style.color = "#2ecc71";
+            }
+        });
+    });
+
+    let recognition = null;
+    let isRecording  = false;
+
+    function toggleMic() {
+        if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+            alert('Speech recognition not supported. Please use Chrome or Edge.');
+            return;
+        }
+        if (isRecording) { recognition.stop(); return; }
+
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SR();
+        recognition.continuous     = true;
+        recognition.interimResults = true;
+        recognition.lang           = 'en-IN';
+
+        recognition.onstart = () => {
+            isRecording = true;
+            document.getElementById('mic-btn').textContent      = '⏹ Stop Recording';
+            document.getElementById('mic-btn').style.background = '#ef4444';
+            document.getElementById('mic-status').textContent   = 'Listening…';
+        };
+
+        recognition.onresult = (event) => {
+            let final = '', interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                if (event.results[i].isFinal) final   += event.results[i][0].transcript + ' ';
+                else                           interim += event.results[i][0].transcript;
+            }
+            document.querySelector('textarea[name="speech"]').value += final;
+            document.getElementById('mic-status').textContent = interim || 'Listening…';
+        };
+
+        recognition.onerror = e => {
+            document.getElementById('mic-status').textContent = 'Error: ' + e.error;
+        };
+
+        recognition.onend = () => {
+            isRecording = false;
+            document.getElementById('mic-btn').textContent      = '🎤 Start Recording';
+            document.getElementById('mic-btn').style.background = '#1e40af';
+            document.getElementById('mic-status').textContent   = 'Recording stopped.';
+        };
+
+        recognition.start();
+    }
+
+    async function transcribeFile(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const status = document.getElementById('transcribe-status');
+        const maxSize = 25 * 1024 * 1024;
+
+        if (file.size > maxSize) {
+            const mb = (file.size / 1024 / 1024).toFixed(1);
+            status.textContent = `❌ File is ${mb}MB — Whisper only accepts files up to 25 MB. Please compress or trim it.`;
+            input.value = '';
+            return;
+        }
+
+        const mb = (file.size / 1024 / 1024).toFixed(1);
+        status.textContent = file.size > 10 * 1024 * 1024
+            ? `⏳ Large file (${mb} MB) — uploading & transcribing, this may take a minute…`
+            : '⏳ Uploading and transcribing via OpenAI Whisper — please wait…';
+
+        const fd = new FormData();
+        fd.append('file', file);
+
+        try {
+            const res  = await fetch('/transcribe', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (data.transcript) {
+                document.querySelector('textarea[name="speech"]').value = data.transcript;
+                status.textContent = '✅ Transcription complete! Review the text above then click Generate Analysis.';
+            } else {
+                status.textContent = '❌ Error: ' + (data.error || 'Unknown error');
+            }
+        } catch (err) {
+            status.textContent = '❌ Failed to transcribe. Check that the server is running.';
+        }
+    }
+
+    // ── Download Report as Text ──
+    function downloadAnalysis() {
+        const dataEl = document.getElementById('report-data');
+        if (!dataEl) return;
+
+        const r   = JSON.parse(dataEl.textContent);
+        const rz  = r.score_reasoning || {};
+        const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
+        const engine  = r.ai_powered ? 'GPT-4o (OpenAI)' : 'Heuristic Rule Engine';
+
+        const sep  = '='.repeat(60);
+        const dash = '-'.repeat(60);
+
+        let c = '';
+        c += `${sep}\n`;
+        c += `  DEBATE QUALITY ANALYSIS REPORT\n`;
+        c += `${sep}\n`;
+        c += `  Generated by AI Debate Scorer — ${dateStr}\n`;
+        c += `  Analysis Engine : ${engine}\n`;
+        c += `${sep}\n\n`;
+
+        c += `OVERVIEW\n${dash}\n`;
+        c += `Topic            : ${r.topic}\n`;
+        c += `Speakers         : ${r.speakers}\n`;
+        c += `Overall Quality  : ${r.quality}/100\n\n`;
+
+        c += `VISUAL DASHBOARD METRICS CALCULATION\n${dash}\n`;
+        c += `The scores displayed in the report cards/images are calculated\n`;
+        c += `by analyzing the transcript for specific linguistic patterns:\n\n`;
+
+        c += `1. ARGUMENT CLARITY    (WEIGHT: 30%)\n`;
+        c += `   Evaluates sentence structure, use of signposting words (e.g.,\n`;
+        c += `   "firstly", "accordingly"), and the logical flow of phrases.\n\n`;
+
+        c += `2. EVIDENCE USAGE      (WEIGHT: 25%)\n`;
+        c += `   Measures the frequency and quality of factual citations, \n`;
+        c += `   statistical data points, and referenced external sources.\n\n`;
+
+        c += `3. LOGICAL CONSISTENCY (WEIGHT: 20%)\n`;
+        c += `   Assesses reasoning soundness by detecting logical fallacies \n`;
+        c += `   and verifying the chain of logic from premise to conclusion.\n\n`;
+
+        c += `4. TOPIC RELEVANCE     (WEIGHT: 15%)\n`;
+        c += `   Measures semantic overlap between transcript content and the \n`;
+        c += `   defined debate topic keywords to detect topic drift.\n\n`;
+
+        c += `5. CIVILITY SCORE      (WEIGHT: 10%)\n`;
+        c += `   Analyzes tone for personal attacks or inflammatory language,\n`;
+        c += `   factoring in the frequency of speaker interruptions.\n\n`;
+
+        c += `OVERALL QUALITY FORMULA:\n`;
+        c += `${dash}\n`;
+        c += `(Clarity × 0.30) + (Evidence × 0.25) + (Logic × 0.20) + (Relevance × 0.15) + (Civility × 0.10)\n`;
+        c += `Applied: (${r.clarity} × 0.30) + (${r.evidence} × 0.25) + (${r.logic} × 0.20) + (${r.relevance} × 0.15) + (${r.civility} × 0.10) = ${r.quality}/100\n\n`;
+
+        c += `SCORE BREAKDOWN WITH REASONING\n${dash}\n`;
+
+        const metrics = [
+            { label: 'Argument Clarity',    score: r.clarity,   weight: '30%', key: 'argument_clarity'   },
+            { label: 'Evidence Usage',      score: r.evidence,  weight: '25%', key: 'evidence_usage'      },
+            { label: 'Logical Consistency', score: r.logic,     weight: '20%', key: 'logical_consistency' },
+            { label: 'Topic Relevance',     score: r.relevance, weight: '15%', key: 'topic_relevance'     },
+            { label: 'Civility Score',      score: r.civility,  weight: '10%', key: 'civility'            },
+        ];
+
+        metrics.forEach(m => {
+            const filled = Math.round(m.score / 5);
+            const bar    = '█'.repeat(filled) + '░'.repeat(20 - filled);
+            const grade  = m.score >= 70 ? 'GOOD' : m.score >= 40 ? 'FAIR' : 'NEEDS WORK';
+            c += `${m.label.padEnd(22)} ${String(m.score).padStart(3)}/100  [${bar}]  ${grade}  (Weight: ${m.weight})\n`;
+            if (rz[m.key]) c += `  ↳ ${rz[m.key]}\n`;
+            c += '\n';
+        });
+
+        if (rz.overall_quality) {
+            c += `Overall Quality        ${String(r.quality).padStart(3)}/100\n`;
+            c += `  ↳ ${rz.overall_quality}\n\n`;
+        }
+
+        c += `DETECTED COUNTS\n${dash}\n`;
+        c += `  Speakers          : ${r.speakers}\n`;
+        c += `  Interruptions     : ${r.interruptions}\n`;
+        c += `  Logical Fallacies : ${r.fallacies}\n`;
+        c += `  Evidence Citations: ${r.citations}\n\n`;
+
+        if (r.flags && r.flags.length > 0) {
+            c += `ISSUE FLAGS\n${dash}\n`;
+            r.flags.forEach(flag => { c += `  ⚠ ${flag}\n`; });
+            c += '\n';
+        }
+
+        c += `DETAILED ANALYSIS\n${dash}\n`;
+        c += `${r.analysis}\n\n`;
+
+        c += `RECOMMENDATION\n${dash}\n`;
+        c += `${r.recommendation}\n\n`;
+
+        c += `${sep}\n`;
+        c += `  Report generated by AI Debate Scorer | ${engine}\n`;
+        c += `${sep}\n`;
+
+        const blob = new Blob([c], { type: 'text/plain' });
+        const url  = window.URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href     = url;
+        a.download = `Debate_Report_${r.topic.replace(/\s+/g, '_')}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+    }
+    </script>
+</body>
+</html>

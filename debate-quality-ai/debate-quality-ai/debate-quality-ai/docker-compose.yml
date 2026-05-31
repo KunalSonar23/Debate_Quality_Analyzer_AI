@@ -1,0 +1,32 @@
+services:
+  # Database Service
+  database:
+    image: postgres:15-alpine
+    container_name: debate_db
+    restart: always
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: debate_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+
+  # Web Application Service
+  web:
+    build: .
+    container_name: debate_web
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - DATABASE_URL=postgresql://user:password@database:5432/debate_db
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    depends_on:
+      - database
+    volumes:
+      - ./backend/uploads:/app/backend/uploads
+
+volumes:
+  postgres_data:

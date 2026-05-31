@@ -1,0 +1,14 @@
+Run these commands in order in your terminal:
+1. Go to your project folder
+bashcd debate-quality-ai
+2. Install all dependencies
+bashpip install flask textblob plotly pandas requests openai python-dotenv
+3. Download TextBlob language data (required for sentiment analysis)
+bashpython -m textblob.download_corpora
+4. Run the app
+bashpython app.py
+```
+
+**5. Open in browser**
+```
+http://127.0.0.1:5000
